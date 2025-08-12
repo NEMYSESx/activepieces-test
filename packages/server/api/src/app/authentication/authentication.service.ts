@@ -88,14 +88,13 @@ export const authenticationService = (log: FastifyBaseLogger) => ({
     },
     async federatedAuthn(params: FederatedAuthnParams): Promise<AuthenticationResponse> {
         const platformId = isNil(params.predefinedPlatformId) ? await getPersonalPlatformIdForFederatedAuthn(params.email, log) : params.predefinedPlatformId
+        console.log("authentication",platformId)
         const userIdentity = await userIdentityService(log).getIdentityByEmail(params.email)
 
         if (isNil(platformId)) {
             if (!isNil(userIdentity)) {
-                // User already exists, create a new personal platform and return token
                 return createUserAndPlatform(userIdentity, log)
             }
-            // Create New Identity and Platform
             return authenticationService(log).signUp({
                 email: params.email,
                 firstName: params.firstName,

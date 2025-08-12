@@ -197,7 +197,7 @@ export function SidebarComponent({
               <ApDashboardSidebarHeader isHomeDashboard={isHomeDashboard} />
               <SidebarContent className="gap-0">
                 <ScrollArea className="h-[calc(100vh-100px)]">
-                  {items.map((item, index) => (
+                  {(items ||[]).map((item, index) => (
                     <React.Fragment key={item.label}>
                       {item.separatorBefore && <SidebarSeparator />}
                       {item.type === 'group'
@@ -319,7 +319,7 @@ function ApSidebarMenuGroup(item: SidebarGroup) {
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <SidebarMenuSub>
-                  {item.items.map(
+                  {(item.items || []).map(
                     (link, index) =>
                       link.show && (
                         <SidebarMenuSubItem key={link.label}>

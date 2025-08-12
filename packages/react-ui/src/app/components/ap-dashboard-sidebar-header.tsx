@@ -27,9 +27,7 @@ const ApDashboardSidebarHeader = ({
   const { embedState } = useEmbedding();
   const isInPlatformAdmin = window.location.pathname.includes('platform');
   const showProjectSwitcher =
-    edition !== ApEdition.COMMUNITY &&
-    !embedState.isEmbedded &&
-    !isInPlatformAdmin;
+    !!edition && !embedState.isEmbedded && !isInPlatformAdmin;
   const defaultRoute = determineDefaultRoute(useAuthorization().checkAccess);
 
   return (

@@ -32,15 +32,18 @@ function ProjectSwitcher() {
   const [open, setOpen] = React.useState(false);
   const { data: currentProject, setCurrentProject } =
     projectHooks.useCurrentProject();
+
   const filterProjects = React.useCallback(
     (value: string, search: string) => {
+      if (!allProjects || !Array.isArray(allProjects)) return 0;
+
       const project = allProjects
-        ?.flatMap((p) => p.projects)
-        .find((p) => p.id.toLowerCase() === value.toLowerCase());
+        .flatMap((p) => (p.projects || [])) 
+        .find((p) => p?.id?.toLowerCase() === value.toLowerCase());
 
       if (!project) return 0;
 
-      return project.displayName.toLowerCase().includes(search.toLowerCase())
+      return project.displayName?.toLowerCase().includes(search.toLowerCase())
         ? 1
         : 0;
     },
@@ -72,13 +75,16 @@ function ProjectSwitcher() {
             <CommandInput placeholder="Search project..." />
             <CommandEmpty>{t('No projects found')}</CommandEmpty>
             {allProjects &&
+              Array.isArray(allProjects) &&
               allProjects.map((platform) => (
                 <CommandGroup
                   key={platform.platformName}
                   heading={platform.platformName}
                 >
                   <ScrollArea viewPortClassName="max-h-[200px]">
+                    {/* Add defensive check for platform.projects */}
                     {platform.projects &&
+                      Array.isArray(platform.projects) &&
                       platform.projects.map((project) => (
                         <CommandItem
                           key={project.id}

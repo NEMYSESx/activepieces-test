@@ -23,7 +23,6 @@ const RedirectPage: React.FC = React.memo(() => {
     if (hasCheckedParams.current) {
       return;
     }
-    console.log('redirection works, redirecting....');
     hasCheckedParams.current = true;
     const params = new URLSearchParams(location.search);
     const code = params.get('code');
@@ -63,7 +62,7 @@ const RedirectPage: React.FC = React.memo(() => {
           navigate('/sign-in');
         }
       };
-      handleThirdPartyLogin();
+      // handleThirdPartyLogin();
     }
 
     if (window.opener && code) {

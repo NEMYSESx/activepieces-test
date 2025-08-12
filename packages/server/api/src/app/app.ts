@@ -240,67 +240,95 @@ export const setupApp = async (app: FastifyInstance): Promise<FastifyInstance> =
     await app.register(agentRunsModule)
     
     app.get(
-        '/redirect',
-        async (
-            request: FastifyRequest<{ 
-                Querystring: { 
-                    code: string;
-                    state?: string;
-                    error?: string;
-                    error_description?: string;
-                } 
-            }>,
-            reply,
-        ) => {
-            const { code, state, error, error_description } = request.query;
-            
-            if (error) {
-                return reply
-                    .type('text/html')
-                    .send(`<html>Authentication failed: ${error_description || error}</html>`);
-            }
-            
-            if (!code) {
-                return reply.send('The code is missing in url');
-            }
-            
-            let parsedState = null;
-            if (state) {
-                try {
-                    parsedState = JSON.parse(decodeURIComponent(state));
-                } catch (e) {
-                    console.error('Failed to parse state:', e);
-                    return reply.send('Invalid state parameter');
-                }
-            }
-            
-            const providerName = parsedState?.providerName;
-            const providerId = parsedState?.providerId;
-            const redirectTo = parsedState?.from || '/flows';
-            
-            if (!providerName) {
-                return reply.send('Missing provider information');
-            }
-            
+    '/redirect',
+    async (
+        request: FastifyRequest<{ 
+            Querystring: { 
+                code: string;
+                state?: string;
+                error?: string;
+                error_description?: string;
+            } 
+        }>,
+        reply,
+    ) => {
+        const { code, state, error, error_description } = request.query;
+        
+        console.log('🔍 Backend /redirect called with:', { code: !!code, state, error });
+        
+        if (error) {
+            console.error('OAuth error:', error, error_description);
+            // Redirect to frontend with error
+            const errorUrl = new URL('/sign-in', await domainHelper.getPublicApiUrl({ path: '' }));
+            errorUrl.searchParams.set('error', 'oauth_failed');
+            errorUrl.searchParams.set('message', error_description || error);
+            return reply.redirect(errorUrl.toString());
+        }
+        
+        if (!code) {
+            console.error('No code provided in OAuth callback');
+            const errorUrl = new URL('/sign-in', await domainHelper.getPublicApiUrl({ path: '' }));
+            errorUrl.searchParams.set('error', 'missing_code');
+            return reply.redirect(errorUrl.toString());
+        }
+        
+        let parsedState = null;
+        if (state) {
             try {
-                const platformId = await platformUtils.getPlatformIdForRequest(request);
-                const response = await federatedAuthnService(request.log).claim({
-                    code,
-                    providerName: providerName as ThirdPartyAuthnProviderEnum,
-                    providerId,
-                });
-                
-                const redirectUrl = new URL(redirectTo, await domainHelper.getPublicApiUrl({ path: '' }));
-                redirectUrl.searchParams.set('token', response.token);
-                
-                return reply.redirect(redirectUrl.toString());
-                    
-            } catch (error) {
-                request.log.error('OIDC claim failed:', error);
-                return reply.send('Authentication failed');
+                parsedState = JSON.parse(decodeURIComponent(state));
+                console.log('Parsed state:', parsedState);
+            } catch (e) {
+                console.error('Failed to parse state:', e);
+                const errorUrl = new URL('/sign-in', await domainHelper.getPublicApiUrl({ path: '' }));
+                errorUrl.searchParams.set('error', 'invalid_state');
+                return reply.redirect(errorUrl.toString());
             }
-        },
-    );
+        }
+        
+        const providerName = parsedState?.providerName;
+        const providerId = parsedState?.providerId;
+        const redirectTo = parsedState?.from || '/flows';
+        
+        if (!providerName) {
+            console.error('Missing provider information in state');
+            const errorUrl = new URL('/sign-in', await domainHelper.getPublicApiUrl({ path: '' }));
+            errorUrl.searchParams.set('error', 'missing_provider');
+            return reply.redirect(errorUrl.toString());
+        }
+        
+        try {
+            console.log('🚀 Starting OAuth claim process...');
+            const platformId = await platformUtils.getPlatformIdForRequest(request) ?? undefined;
+            console.log("Platform ID:", platformId);
+            
+            const response = await federatedAuthnService(request.log).claim({
+                code,
+                providerName: providerName as ThirdPartyAuthnProviderEnum,
+                providerId,
+                platformId
+            });
+            
+            console.log('✅ OAuth claim successful');
+            
+            // Redirect to frontend with token
+            const redirectUrl = new URL(redirectTo, await domainHelper.getPublicApiUrl({ path: '' }));
+            redirectUrl.searchParams.set('token', response.token);
+            
+            console.log('🔄 Redirecting to:', redirectUrl.toString());
+            return reply.redirect(redirectUrl.toString());
+                
+        } catch (error) {
+            console.error('❌ OAuth claim failed:', error);
+            request.log.error('OIDC claim failed:', error);
+            
+            // Redirect to frontend with error
+            const errorUrl = new URL('/sign-in', await domainHelper.getPublicApiUrl({ path: '' }));
+            errorUrl.searchParams.set('error', 'claim_failed');
+            errorUrl.searchParams.set('message', error instanceof Error ? error.message : 'Unknown error');
+            return reply.redirect(errorUrl.toString());
+        }
+    },
+);
 
 
     await validateEnvPropsOnStartup(app.log)

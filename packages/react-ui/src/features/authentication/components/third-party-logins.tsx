@@ -98,7 +98,6 @@ const ThirdPartyLogin = React.memo(({ isSignUp }: { isSignUp: boolean }) => {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Google Button */}
       {thirdPartyAuthProviders?.google && (
         <Button
           variant="outline"
@@ -114,7 +113,6 @@ const ThirdPartyLogin = React.memo(({ isSignUp }: { isSignUp: boolean }) => {
         </Button>
       )}
       
-      {/* SAML Button */}
       {thirdPartyAuthProviders?.saml && (
         <Button
           variant="outline"
@@ -128,7 +126,6 @@ const ThirdPartyLogin = React.memo(({ isSignUp }: { isSignUp: boolean }) => {
         </Button>
       )}
 
-      {/* Generic OIDC Button - This should NOT render if you removed it from the flags */}
       {thirdPartyAuthProviders?.oidc && (
         <Button
           variant="outline"
@@ -141,7 +138,6 @@ const ThirdPartyLogin = React.memo(({ isSignUp }: { isSignUp: boolean }) => {
         </Button>
       )}
 
-      {/* Specific OIDC Provider Buttons */}
       {oidcProvidersConfig && Object.entries(oidcProvidersConfig).map(([providerId, config]) => {
         console.log(`Rendering OIDC button for provider: ${providerId}`, config);
         return (

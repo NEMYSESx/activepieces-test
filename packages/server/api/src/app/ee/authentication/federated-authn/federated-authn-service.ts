@@ -13,6 +13,7 @@ import { domainHelper } from '../../custom-domains/domain-helper'
 import { oidcAuthnProvider } from './oidc-authn-provider'
 import { saveState } from './state.service'
 import { randomUUID } from 'crypto';
+import { platformUtils } from '../../../platform/platform.utils'
 
 
 export const federatedAuthnService = (log: FastifyBaseLogger) => ({
@@ -42,7 +43,9 @@ export const federatedAuthnService = (log: FastifyBaseLogger) => ({
         code,
         providerName,
         providerId,
+        platformId,
     }: ClaimParams & { providerName: ThirdPartyAuthnProviderEnum, providerId?: string }): Promise<AuthenticationResponse> {
+        console.log("fedrated",platformId)
         if (providerName === ThirdPartyAuthnProviderEnum.OIDC) {
             const { clientId, clientSecret, tokenUrl, userinfoUrl, authorizeUrl, scope } = await getOIDCConfig()
             const idToken = await oidcAuthnProvider(log).authenticate({
@@ -62,7 +65,7 @@ export const federatedAuthnService = (log: FastifyBaseLogger) => ({
                 trackEvents: true,
                 newsLetter: true,
                 provider: UserIdentityProvider.OIDC,
-                predefinedPlatformId: null,
+                predefinedPlatformId: platformId ?? null,
             })
         }
 
@@ -102,4 +105,5 @@ type LoginParams = {
 type ClaimParams = {
     code: string,
     providerId?: string,
+    platformId?: string,
 }

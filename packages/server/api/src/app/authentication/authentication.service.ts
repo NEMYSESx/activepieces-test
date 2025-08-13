@@ -15,47 +15,62 @@ import { userIdentityService } from './user-identity/user-identity-service'
 
 export const authenticationService = (log: FastifyBaseLogger) => ({
     async signUp(params: SignUpParams): Promise<AuthenticationResponse> {
-        if (!isNil(params.platformId)) {
-            await authenticationUtils.assertEmailAuthIsEnabled({
-                platformId: params.platformId,
-                provider: params.provider,
-            })
-            await authenticationUtils.assertDomainIsAllowed({
-                email: params.email,
-                platformId: params.platformId,
-            })
-        }
-        if (isNil(params.platformId)) {
-            const userIdentity = await userIdentityService(log).create({
-                ...params,
-                verified: params.provider === UserIdentityProvider.GOOGLE || params.provider === UserIdentityProvider.JWT || params.provider === UserIdentityProvider.SAML,
-            })
-            return createUserAndPlatform(userIdentity, log)
-        }
-
-        await authenticationUtils.assertUserIsInvitedToPlatformOrProject(log, {
+    const edition = system.getEdition()
+    
+    if (!isNil(params.platformId)) {
+        await authenticationUtils.assertEmailAuthIsEnabled({
+            platformId: params.platformId,
+            provider: params.provider,
+        })
+        await authenticationUtils.assertDomainIsAllowed({
             email: params.email,
             platformId: params.platformId,
         })
+    }
+    
+    // For self-hosted, if no platformId provided, use the default platform
+    if (isNil(params.platformId) && (edition === ApEdition.COMMUNITY || edition === ApEdition.ENTERPRISE)) {
+        const defaultPlatform = await platformService.getOrCreateDefaultPlatform()
+        params.platformId = defaultPlatform.id
+    }
+    
+    if (isNil(params.platformId)) {
+        // Only create personal platforms in cloud edition
         const userIdentity = await userIdentityService(log).create({
             ...params,
-            verified: true,
+            verified: params.provider === UserIdentityProvider.GOOGLE || params.provider === UserIdentityProvider.JWT || params.provider === UserIdentityProvider.SAML,
         })
-        const user = await userService.create({
-            identityId: userIdentity.id,
-            platformRole: PlatformRole.MEMBER,
-            platformId: params.platformId,
-        })
-        await userInvitationsService(log).provisionUserInvitation({
-            email: params.email,
-        })
+        return createUserAndPlatform(userIdentity, log)
+    }
 
-        return authenticationUtils.getProjectAndToken({
-            userId: user.id,
-            platformId: params.platformId,
-            projectId: null,
-        })
-    },
+    // User is joining existing platform (or default platform in self-hosted)
+    const userIdentity = await userIdentityService(log).create({
+        ...params,
+        verified: true,
+    })
+    const user = await userService.create({
+        identityId: userIdentity.id,
+        platformRole: PlatformRole.MEMBER,
+        platformId: params.platformId,
+    })
+    
+    // Create a default project for the user
+    const defaultProject = await projectService.create({
+        displayName: userIdentity.firstName + '\'s Project',
+        ownerId: user.id,
+        platformId: params.platformId,
+    })
+    
+    await userInvitationsService(log).provisionUserInvitation({
+        email: params.email,
+    })
+
+    return authenticationUtils.getProjectAndToken({
+        userId: user.id,
+        platformId: params.platformId,
+        projectId: defaultProject.id,
+    })
+},
     async signInWithPassword(params: SignInWithPasswordParams): Promise<AuthenticationResponse> {
         const identity = await userIdentityService(log).verifyIdentityPassword(params)
         const platformId = isNil(params.predefinedPlatformId) ? await getPersonalPlatformIdForIdentity(identity.id) : params.predefinedPlatformId
@@ -252,6 +267,11 @@ async function createUserAndPlatform(userIdentity: UserIdentity, log: FastifyBas
 async function getPersonalPlatformIdForFederatedAuthn(email: string, log: FastifyBaseLogger): Promise<string | null> {
     const identity = await userIdentityService(log).getIdentityByEmail(email)
     if (isNil(identity)) {
+        const edition = system.getEdition()
+        if (edition === ApEdition.COMMUNITY || edition === ApEdition.ENTERPRISE) {
+            const defaultPlatform = await platformService.getDefaultPlatform() 
+            return defaultPlatform?.id ?? null
+        }
         return null
     }
     return getPersonalPlatformIdForIdentity(identity.id)
@@ -259,11 +279,28 @@ async function getPersonalPlatformIdForFederatedAuthn(email: string, log: Fastif
 
 async function getPersonalPlatformIdForIdentity(identityId: string): Promise<string | null> {
     const edition = system.getEdition()
+    
+    // Get all platforms this user has access to
+    const platforms = await platformService.listPlatformsForIdentityWithAtleastProject({ identityId })
+    
     if (edition === ApEdition.CLOUD) {
-        const platforms = await platformService.listPlatformsForIdentityWithAtleastProject({ identityId })
+        // In cloud, prefer non-dedicated domains (personal platforms)
         const platform = platforms.find((platform) => !platformUtils.isCustomerOnDedicatedDomain(platform))
         return platform?.id ?? null
     }
+    
+    if (edition === ApEdition.COMMUNITY || edition === ApEdition.ENTERPRISE) {
+        // In self-hosted, return the first available platform
+        // Most self-hosted installations have one main platform
+        if (platforms.length > 0) {
+            return platforms[0].id
+        }
+        
+        // If user has no platforms yet, get or create the default platform
+        const defaultPlatform = await platformService.getOrCreateDefaultPlatform()
+        return defaultPlatform.id
+    }
+    
     return null
 }
 

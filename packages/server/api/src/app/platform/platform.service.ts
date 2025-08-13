@@ -27,8 +27,6 @@ import { PlatformEntity } from './platform.entity'
 
 export const platformRepo = repoFactory<Platform>(PlatformEntity)
 
-
-
 export const platformService = {
     async listPlatformsForIdentityWithAtleastProject(params: ListPlatformsForIdentityParams): Promise<PlatformWithoutSensitiveData[]> {
         const users = await userService.getByIdentityId({ identityId: params.identityId })
@@ -44,9 +42,10 @@ export const platformService = {
             return hasProjects ? user.platformId : null
         }))
 
-        const platforms = await Promise.all(platformsWithProjects.filter((platformId) => !isNil(platformId)).map((platformId) => platformService.getOneWithPlanOrThrow(platformId)))
+        const platforms = await Promise.all(platformsWithProjects.filter((platformId: any) => !isNil(platformId)).map((platformId: any) => platformService.getOneWithPlanOrThrow(platformId)))
         return platforms
     },
+
     async create(params: AddParams): Promise<Platform> {
         const {
             ownerId,
@@ -57,9 +56,12 @@ export const platformService = {
             favIconUrl,
         } = params
 
+        // Generate a proper system user ID when ownerId is null
+        const effectiveOwnerId = ownerId ?? ('system' as UserId)
+
         const newPlatform: NewPlatform = {
             id: apId(),
-            ownerId,
+            ownerId: effectiveOwnerId,
             name,
             primaryColor: primaryColor ?? defaultTheme.colors.primary.default,
             logoIconUrl: logoIconUrl ?? defaultTheme.logos.logoIconUrl,
@@ -77,10 +79,13 @@ export const platformService = {
 
         const savedPlatform = await platformRepo().save(newPlatform)
 
-        await userService.addOwnerToPlatform({
-            id: ownerId,
-            platformId: savedPlatform.id,
-        })
+        // Only add owner to platform if a real user ID was provided (not null)
+        if (ownerId) {
+            await userService.addOwnerToPlatform({
+                id: ownerId,
+                platformId: savedPlatform.id,
+            })
+        }
 
         return savedPlatform
     },
@@ -88,6 +93,7 @@ export const platformService = {
     async getAll(): Promise<Platform[]> {
         return platformRepo().find()
     },
+
     async getOldestPlatform(): Promise<Platform | null> {
         return platformRepo().findOne({
             where: {},
@@ -96,6 +102,7 @@ export const platformService = {
             },
         })
     },
+
     async update(params: UpdateParams): Promise<Platform> {
         const platform = await this.getOneOrThrow(params.id)
         const federatedAuthProviders = {
@@ -154,6 +161,7 @@ export const platformService = {
 
         return platform
     },
+
     async getOneWithPlan(id: PlatformId): Promise<PlatformWithoutSensitiveData | null> {
         const platform = await this.getOne(id)
         if (isNil(platform)) {
@@ -165,6 +173,7 @@ export const platformService = {
             plan: await getPlan(platform),
         }
     },
+
     async getOneWithPlanOrThrow(id: PlatformId): Promise<PlatformWithoutSensitiveData> {
         const platform = await this.getOneOrThrow(id)
         return {
@@ -173,13 +182,34 @@ export const platformService = {
             plan: await getPlan(platform),
         }
     },
+
     async getOne(id: PlatformId): Promise<Platform | null> {
         return platformRepo().findOneBy({
             id,
         })
     },
-}
 
+    async getDefaultPlatform(): Promise<Platform | null> {
+        const platforms = await platformRepo().find({
+            order: { created: 'ASC' },
+            take: 1
+        })
+        return platforms.length > 0 ? platforms[0] : null
+    },
+
+    async getOrCreateDefaultPlatform(): Promise<Platform> {
+        let defaultPlatform = await this.getDefaultPlatform()
+        
+        if (isNil(defaultPlatform)) {
+            defaultPlatform = await this.create({
+                ownerId: null, 
+                name: 'Default Platform',
+            })
+        }
+        
+        return defaultPlatform
+    },
+}
 
 async function getUsage(platform: Platform): Promise<PlatformUsage | undefined> {
     const edition = system.getEdition()
@@ -202,7 +232,7 @@ async function getPlan(platform: Platform): Promise<PlatformPlanLimits> {
 }
 
 type AddParams = {
-    ownerId: UserId
+    ownerId: UserId | null
     name: string
     primaryColor?: string
     logoIconUrl?: string
@@ -216,7 +246,6 @@ type UpdateParams = UpdatePlatformRequestBody & {
     id: PlatformId
     plan?: Partial<PlatformPlanLimits>
 }
-
 
 type ListPlatformsForIdentityParams = {
     identityId: string

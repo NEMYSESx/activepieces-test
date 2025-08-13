@@ -73,10 +73,15 @@ export const federatedAuthnService = (log: FastifyBaseLogger) => ({
     },
 
     async getThirdPartyRedirectUrl(): Promise<string> {
-        return domainHelper.getInternalUrl({
-            path: '/redirect',
-        })
-    },
+    const redirectUrl = await domainHelper.getPublicApiUrl({
+        path: '/redirect',
+    });
+
+    log.info({ redirectUrl }, 'Generated redirect URL');
+
+    return redirectUrl;
+}
+
 })
 
 async function getGoogleClientConfig() {

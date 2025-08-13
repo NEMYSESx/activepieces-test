@@ -49,9 +49,10 @@ const federatedAuthnController: FastifyPluginAsyncTypebox = async (app) => {
 
         try {
             const response = await federatedAuthnService(req.log).claim({
-                providerId: req.body.providerId,
-                providerName: req.body.providerName as ThirdPartyAuthnProviderEnum,
                 code: req.body.code,
+                providerName: req.body.providerName as ThirdPartyAuthnProviderEnum,
+                providerId: req.body.providerId,
+                platformId: req.body.platformId,
             })
             return response
         } catch (error) {
@@ -83,6 +84,7 @@ const ClaimTokenRequestSchema = {
             code: Type.String(),
             providerName: Type.Enum(ThirdPartyAuthnProviderEnum),
             providerId: Type.Optional(Type.String()),
+            platformId: Type.Optional(Type.String()),
         }),
     },
 }
